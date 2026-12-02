@@ -1,3 +1,4 @@
+from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core.trilha import PassoTrilha
@@ -50,6 +51,22 @@ class AtingimentoMeta(BaseModel):
     diferenca: float
 
 
+class SimulacaoNaMeta(BaseModel):
+    """Custo da campanha se a venda do período chegar à meta (A6-93).
+
+    As vendas do período, nas marcas da campanha, são multiplicadas por `fator` (meta ÷ venda do
+    período) e a comissão é apurada de novo pelo código determinístico. O custo NÃO é o custo real
+    × fator: a apuração não é linear (gerente sobre a venda da loja, arredondamento por pessoa, piso do A6-77).
+    """
+
+    fator: float                    # meta ÷ venda do período, 4 casas
+    vendas_na_meta: float           # soma das vendas escaladas do período (≈ meta), 2 casas
+    comissao_sem_campanha: float    # comissão atual (com as aprovadas) sobre as vendas escaladas
+    comissao_com_campanha: float    # comissão com esta campanha sobre as vendas escaladas
+    custo_adicional: float          # com − sem
+    cabe_no_orcamento: bool | None  # None quando a ficha não tem orçamento
+
+
 class RetornoCampanha(BaseModel):
     """Retorno da campanha pela conta provisória do A6-72 (ADR-004), até a Dom Rock definir "retorno".
 
@@ -90,6 +107,19 @@ class CenarioAlternativo(BaseModel):
     cabe_no_orcamento: bool | None
 
 
+class ReferenciaSimulacao(BaseModel):
+    """Campanha futura calculada sobre um mês histórico (ADR-006); None no período histórico.
+
+    `competencias_lidas`: as competências da base usadas, deslocadas para o período da campanha.
+    `descricao`: o texto da trilha. Ex.: "Calculado sobre nov/2025 (referência), crescimento de 10%."
+    """
+
+    competencia_referencia: str
+    pct_crescimento: float
+    competencias_lidas: list[str]
+    descricao: str
+
+
 class TrilhaSimulacao(BaseModel):
     """Trilha da simulação (2.2). Preenchido com modelo, tentativas, premissas, passos (A6-70) e campanhas (A6-74)."""
 
@@ -98,6 +128,32 @@ class TrilhaSimulacao(BaseModel):
     premissas: list[str] = Field(default_factory=list)
     passos: list[PassoTrilha] = Field(default_factory=list)
     campanhas: list[HistoricoComissao] = Field(default_factory=list)
+
+
+class RegraAplicadaResultado(BaseModel):
+    regra: str
+    descricao: str
+
+
+class ApuracaoPessoa(BaseModel):
+    matricula: str
+    competencia: str
+    cod_loja: str
+    cod_marca: str
+    cod_cargo: str
+    base_calculo: float          # base da 5a/5b, antes dos ajustes
+    pct_comiss: float
+    detalhamento: list[RegraAplicadaResultado]
+    comissao_atual: float        # final, com 5c a 5g
+    comissao_com_campanha: float # final, com 5c a 5g
+
+
+class RegraBaseAplicada(BaseModel):
+    """Quantas pessoas caíram numa regra de 5c a 5g na comissão atual (contrato 2.3)."""
+
+    regra: str  # "5c", "5d", "5e_5f" (afastamento, inclui licença-maternidade) ou "5g"
+    descricao: str
+    pessoas: int
 
 
 class ResultadoSimulacao(BaseModel):
@@ -123,3 +179,9 @@ class ResultadoSimulacao(BaseModel):
     comissao_periodo: list[ComissaoPeriodo] = Field(default_factory=list)
     conflitos: list[ConflitoCampanha] = Field(default_factory=list)
     trilha: TrilhaSimulacao = Field(default_factory=TrilhaSimulacao)
+    apuracao_por_pessoa: list[ApuracaoPessoa] = Field(default_factory=list)
+    regras_base_aplicadas: list[RegraBaseAplicada] = Field(default_factory=list)
+    pessoas_no_piso: int = 0
+    referencia: ReferenciaSimulacao | None = None
+    na_meta: SimulacaoNaMeta | None = None
+    alertas: list[dict[str, Any]] = Field(default_factory=list)
