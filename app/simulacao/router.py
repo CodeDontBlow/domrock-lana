@@ -1,7 +1,10 @@
 from functools import lru_cache
+import logging
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 from app.core.config import get_ai_model, get_settings
 from app.core.db import get_connection
@@ -51,6 +54,16 @@ def simular(body: SimulacaoRequest) -> ResultadoSimulacao | JSONResponse:
         return _falha(erro.etapa, erro.mensagem, codigo=erro.codigo, alertas=getattr(erro, "alertas", []))
     except BaselineError as erro:
         return _falha("baseline", str(erro))
+    except Exception as erro:
+        logger.exception("Erro inesperado em POST /simulacao (rule_id=%s)", body.regra.rule_id)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "etapa": "erro_interno",
+                "tipo": type(erro).__name__,
+                "mensagem": f"{type(erro).__name__}: {erro}",
+            },
+        )
 
 
 def _falha(etapa: str, mensagem: str, **extras: object) -> JSONResponse:

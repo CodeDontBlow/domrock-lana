@@ -197,10 +197,14 @@ def _consultar_intercorrencias(conexao: ConexaoDb, parametros: dict[str, Any]) -
 
 
 def _contar_pendentes(conexao: ConexaoDb, parametros: dict[str, Any]) -> int:
-    with conexao.cursor() as cursor:
-        cursor.execute(SQL_INTERCORRENCIAS_PENDENTES, parametros)
-        linha = cursor.fetchone()
-    return int(linha[0]) if linha and linha[0] is not None else 0
+    try:
+        with conexao.cursor() as cursor:
+            cursor.execute(SQL_INTERCORRENCIAS_PENDENTES, parametros)
+            linha = cursor.fetchone()
+        return int(linha[0]) if linha and linha[0] is not None else 0
+    except Exception as exc:
+        logger.warning("Falha ao contar solicitações pendentes; assumindo 0: %s", exc)
+        return 0
 
 
 def _consultar(conexao: ConexaoDb, sql: str, parametros: dict[str, Any]) -> pd.DataFrame:
