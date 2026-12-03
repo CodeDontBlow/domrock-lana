@@ -238,6 +238,8 @@ def _trava_do_chat(thread_id: str) -> threading.Lock:
 
 def _obter_base_ou_nada() -> BaseConhecimento | None:
     """Obtém singleton da base vetorial capturando exceções com log JSON (A6-128)."""
+    if not get_settings().rag_habilitado:
+        return None
     try:
         return obter_base_conhecimento()
     except Exception as exc:

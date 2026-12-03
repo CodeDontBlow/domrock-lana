@@ -15,9 +15,9 @@ configurar_logs_da_lana()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # A6-128: Indexação da base de conhecimento no startup antes do gRPC quando RAG_ATIVO
+    # A6-128: Indexação da base de conhecimento no startup antes do gRPC quando RAG está habilitado
     settings = get_settings()
-    if settings.RAG_ATIVO:
+    if settings.rag_habilitado:
         await asyncio.to_thread(iniciar_base_conhecimento, obter_base_conhecimento, carregar_corpus)
 
     # Inicia o servidor gRPC em background

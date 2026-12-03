@@ -59,7 +59,7 @@ class ConfigRag(BaseModel, frozen=True):
         """Instancia a configuração a partir das variáveis de ambiente atuais."""
         cfg = get_settings()
         return cls(
-            ativo=bool(cfg.RAG_ATIVO),
+            ativo=bool(cfg.rag_habilitado),
             limiar=float(cfg.RAG_LIMIAR_DISTANCIA),
             top_k=int(cfg.RAG_TOP_K),
         )

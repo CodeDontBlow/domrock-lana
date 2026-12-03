@@ -3,13 +3,12 @@ from pathlib import Path
 from typing import Any
 
 from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
-from fastembed import TextEmbedding
 
 MODELO_PADRAO = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
 class EmbeddingFastembed(EmbeddingFunction[Documents]):
-    """Função de embedding usando fastembed com cache persistente."""
+    """Função de embedding usando fastembed com carregamento lazy e cache persistente."""
 
     def __init__(
         self,
@@ -22,14 +21,21 @@ class EmbeddingFastembed(EmbeddingFunction[Documents]):
             )
         self.modelo = modelo
         self.pasta_cache = str(pasta_cache)
-        self._embedder = TextEmbedding(
-            model_name=self.modelo,
-            cache_dir=self.pasta_cache,
-        )
+        self._embedder: Any = None
+
+    def _get_embedder(self) -> Any:
+        if self._embedder is None:
+            from fastembed import TextEmbedding
+
+            self._embedder = TextEmbedding(
+                model_name=self.modelo,
+                cache_dir=self.pasta_cache,
+            )
+        return self._embedder
 
     def __call__(self, input: Documents) -> Embeddings:
         """Calcula embeddings normalizados para os textos fornecidos."""
-        vetores = list(self._embedder.embed(input))
+        vetores = list(self._get_embedder().embed(input))
         return [v.tolist() for v in vetores]
 
     @staticmethod

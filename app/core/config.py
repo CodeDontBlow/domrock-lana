@@ -29,10 +29,15 @@ class Settings(BaseSettings):
     CODEGEN_MODO: str = "llm"
     # RAG e Guardrails (A6-128)
     RAG_ATIVO: bool = True
+    RAG_ENABLED: bool | None = None
     RAG_LIMIAR_DISTANCIA: float = 0.50
     RAG_TOP_K: int = 3
     RAG_PASTA_CHROMA: str = "data/chroma"
     RAG_PASTA_MODELO: str = "data/modelos"
+
+    @property
+    def rag_habilitado(self) -> bool:
+        return self.RAG_ENABLED if self.RAG_ENABLED is not None else self.RAG_ATIVO
     # BACKEND_URL: str = ""
 
     model_config = SettingsConfigDict(
