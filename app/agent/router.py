@@ -1,9 +1,12 @@
+import logging
 from typing import Any
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from app.agent.service import lana_invoke
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 class AgentEvents(BaseModel):
     ferramenta: str
@@ -63,7 +66,15 @@ def invoke(body: AgentRequest) -> AgentResponse | JSONResponse:
             return JSONResponse(status_code=503, content={"etapa": "cota_llm", "mensagem": MENSAGEM_COTA})
         if tempo_esgotado(erro):
             return JSONResponse(status_code=504, content={"etapa": "tempo", "mensagem": MENSAGEM_TEMPO})
-        raise
+        logger.exception("Erro inesperado em POST /agent/invoke (chat_id=%s)", body.chat_id)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "etapa": "erro_interno",
+                "tipo": type(erro).__name__,
+                "mensagem": str(erro),
+            },
+        )
 
 
 MENSAGEM_TEMPO = (

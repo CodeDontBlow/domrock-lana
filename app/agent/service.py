@@ -162,7 +162,8 @@ def contexto_do_painel(regra: dict[str, Any] | None) -> str:
     """
     if not regra:
         return ""
-    valores = {p["key"]: p.get("value") for p in regra.get("parametros", [])}
+    parametros = regra.get("parametros") or []
+    valores = {p["key"]: p.get("value") for p in parametros if isinstance(p, dict) and "key" in p}
     return (
         "[Parâmetros atuais no painel, já revisados pelo usuário. Parta deles ao registrar a "
         f"regra e mude só o que ele pedir: {json.dumps(valores, ensure_ascii=False)}]\n\n"
@@ -196,7 +197,7 @@ def _converter_item_historico(item: dict[str, Any] | BaseMessage) -> BaseMessage
     if isinstance(item, BaseMessage):
         return item
     papel = item.get("papel")
-    texto = item.get("texto", "")
+    texto = str(item.get("texto") or "")
     if papel == "lana":
         return AIMessage(content=texto)
     if papel == "sistema":
@@ -279,6 +280,11 @@ MENSAGEM_LIMITE_DE_PASSOS: str = (
 )
 
 
+def _eh_tool_use_failed(erro: Exception) -> bool:
+    texto = f"{type(erro).__name__} {erro}"
+    return "tool_use_failed" in texto or "Failed to call a function" in texto
+
+
 def _executar_grafo(entrada: list[BaseMessage]) -> list[BaseMessage]:
     limite = get_settings().LANA_LIMITE_PASSOS
     try:
@@ -289,6 +295,36 @@ def _executar_grafo(entrada: list[BaseMessage]) -> list[BaseMessage]:
         # A6-128: observabilidade do guardrail de agente atingindo o limite de passos.
         logger.warning(json.dumps({"evento": "limite_de_passos", "limite": limite}, ensure_ascii=False))
         return [AIMessage(content=MENSAGEM_LIMITE_DE_PASSOS)]
+    except Exception as exc:
+        if not _eh_tool_use_failed(exc):
+            raise
+        logger.warning(
+            json.dumps({"evento": "groq_tool_use_failed_retry", "erro": str(exc)}, ensure_ascii=False)
+        )
+        instrucao_retry = HumanMessage(
+            content=(
+                "[Instrução técnica: ao chamar ferramentas, envie apenas argumentos JSON válidos "
+                "seguindo exatamente o schema da tool, sem XML/texto misturado.]"
+            )
+        )
+        entrada_retry = [*entrada, instrucao_retry]
+        try:
+            result = lana.invoke({"messages": entrada_retry}, {"recursion_limit": limite})
+            novas = result["messages"][len(entrada_retry):]
+            return novas if novas else [result["messages"][-1]]
+        except Exception as exc_retry:
+            if not _eh_tool_use_failed(exc_retry):
+                raise
+            logger.exception("Falha persistente de tool_use_failed na Groq após retry")
+            return [
+                AIMessage(
+                    content=(
+                        "Não consegui registrar os parâmetros automaticamente neste turno devido a "
+                        "uma instabilidade na chamada de ferramenta do modelo. Pode repetir ou "
+                        "confirmar os valores?"
+                    )
+                )
+            ]
 
 
 def _conferir_resposta_do_turno(
